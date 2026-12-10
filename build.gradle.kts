@@ -1,0 +1,7 @@
+// Root build file. Plugins are declared here (apply false) so every module resolves
+// the same plugin versions from gradle/libs.versions.toml.
+plugins {
+    alias(libs.plugins.android.library) apply false
+    alias(libs.plugins.kotlin.android) apply false
+    alias(libs.plugins.ksp) apply false
+}

@@ -1,0 +1,56 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+.kotlin/
+
+# Local configuration
+local.properties
+*.jks
+*.keystore
+keystore.properties
+
+# Firebase / service credentials - NEVER commit these
+google-services.json
+GoogleService-Info.plist
+service-account*.json
+firebase-adminsdk*.json
+.env
+.env.*
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+.navigation/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Generated
+*.apk
+*.aab
+*.ap_
+*.dex
+bin/
+gen/
+out/
+lint-results*.xml
+lint-report*.html
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs & temp
+*.log
+*.tmp
+*.hprof
+
+# Test & coverage output
+jacoco/
+*.exec
+
+# Node (only if tooling is run from the repo root)
+node_modules/
+
+# Room exported schemas are intentionally committed (diagnostics-sdk/schemas/)

@@ -1,0 +1,14 @@
+# Cursor rules — pointer file
+# Single source of truth: AGENTS.md (repository root). Do not duplicate or override rules here.
+
+Before making ANY code or documentation change you MUST:
+
+1. Read AGENTS.md in full.
+2. Read the relevant file in skills/ (routing table: AGENTS.md section 9):
+   - Kotlin SDK / Room / WorkManager / Media3 -> skills/android-development.md
+   - React Native companion app (ott-diagnostics-rn) -> skills/react-native-development.md
+   - Tests and edge cases -> skills/testing-and-validation.md
+   - Specs, planning, review, debugging, AI usage logging -> skills/ai-assisted-development.md
+3. Read the relevant files in specs/ and architecture/, and locate your Task ID in tasks/task-breakdown.md.
+
+If AGENTS.md and this file disagree, AGENTS.md wins. Never start coding before step 1 and 2 are done.
