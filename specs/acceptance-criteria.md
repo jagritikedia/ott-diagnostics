@@ -17,7 +17,7 @@ together close Week 1 of the assignment.
 | ID | Criterion | Measure / evidence | Phase |
 |---|---|---|---|
 | AC-W1-01 | All 14 documents listed in the assignment's Week 1 §A exist, are complete (no `TBD`/placeholder text) and cross-reference by ID | `rg -iw "TBD\|lorem" specs architecture plans tasks skills tests README.md` = 0 hits outside the rule text that forbids them; file list matches | 1 |
-| AC-W1-02 | `AGENTS.md`, `CLAUDE.md`, `.cursorrules` established; pointers direct to `AGENTS.md` + skills | Files exist; pointer files mention both | 1 |
+| AC-W1-02 | `AGENTS.md`, `.cursorrules` established; pointer directs to `AGENTS.md` + skills | File exists; pointer mentions both | 1 |
 | AC-W1-03 | ≥ 4 reusable skills with Inputs, Workflow, Outputs, Constraints, Validation sections | 4 files in `skills/`; section headings present | 1 |
 | AC-W1-04 | Requirements cover the 10 events, payload schema, device/network, offline persistence, batching, retry, retention, RN bridge (7 APIs + events) and 4 dashboard screens | Traceability table in `requirements.md` §3–§7 | 1 |
 | AC-W1-05 | 6 required Mermaid diagrams render without syntax errors | Mermaid parser check = 0 errors on `architecture/system-architecture.md` | 1 |

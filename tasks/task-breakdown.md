@@ -15,7 +15,7 @@ Source of truth: `AI_Driven_OTT_Diagnostics_SDK_Assignment.docx`. Requirements: 
 | ID | Phase | Task | Pri | Depends on | Est (h) | Refs | Status |
 |---|---|---|---|---|---|---|---|
 | W1-01 | 1 | Initialize git repo, directory tree and Android `.gitignore` | P0 | - | 0.5 | AC-W1-08 | [x] |
-| W1-02 | 1 | Write `AGENTS.md`, `CLAUDE.md`, `.cursorrules` (rules, package boundaries, Conventional Commits) | P0 | W1-01 | 1 | AC-W1-02 | [x] |
+| W1-02 | 1 | Write `AGENTS.md`, `.cursorrules` (rules, package boundaries, Conventional Commits) | P0 | W1-01 | 1 | AC-W1-02 | [x] |
 | W1-03 | 1 | Write `skills/android-development.md` | P0 | W1-02 | 1 | AC-W1-03 | [x] |
 | W1-04 | 1 | Write `skills/react-native-development.md` | P0 | W1-02 | 1 | AC-W1-03 | [x] |
 | W1-05 | 1 | Write `skills/testing-and-validation.md` | P0 | W1-02 | 1 | AC-W1-03 | [x] |

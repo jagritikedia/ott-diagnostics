@@ -13,7 +13,7 @@ network-aware batches with **WorkManager** to **Firebase Firestore**. A separate
 
 | Path | Purpose |
 |---|---|
-| `AGENTS.md`, `CLAUDE.md`, `.cursorrules` | AI agent rules (single source: `AGENTS.md`; the others are pointers) |
+| `AGENTS.md`, `.cursorrules` | AI agent rules (single source: `AGENTS.md`; `.cursorrules` is a pointer) |
 | `skills/` | Reusable AI skills: Android, React Native, testing, AI-assisted workflow/review |
 | `specs/` | Requirements, non-functional requirements, acceptance criteria |
 | `architecture/` | System architecture (6 Mermaid diagrams) and ADR-001…005 |

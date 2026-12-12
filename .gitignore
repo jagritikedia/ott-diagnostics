@@ -54,3 +54,6 @@ jacoco/
 node_modules/
 
 # Room exported schemas are intentionally committed (diagnostics-sdk/schemas/)
+
+# Personal learning notes — never commit
+LEARNING.md
