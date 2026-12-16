@@ -32,16 +32,16 @@ Source of truth: `AI_Driven_OTT_Diagnostics_SDK_Assignment.docx`. Requirements: 
 | W1-16 | 2 | Gradle Kotlin DSL scaffold: settings, root build, `gradle.properties`, version catalog, wrapper (8.10.2) | P0 | W1-01 | 1.5 | AC-W1-08, AC-W1-09 | [x] |
 | W1-17 | 2 | `:diagnostics-sdk` module: AGP/KSP/Room schema export, manifest, ProGuard files, `maven-publish` to `mavenLocal()` | P0 | W1-16 | 1 | AC-W1-09, FR-PUB-01 | [x] |
 | W1-18 | 2 | Verify: `assembleRelease`, `testDebugUnitTest`, POM generation, Mermaid parse, file-tree check | P0 | W1-10, W1-17 | 1 | AC-W1-05, AC-W1-08 | [x] |
-| W1-19 | 3 | `core`: `DispatcherProvider`, `Clock`, `IdGenerator`, `SdkLogger`, `ErrorSanitizer` (+ test fakes) | P0 | W1-18 | 2.5 | FR-LOG-01, NFR-SEC-03 | [ ] |
-| W1-20 | 3 | `api.model`: `EventType`, `PlaybackEvent`, `DeviceInfo`, `NetworkInfo`, `ErrorDetails`, `PlaybackSession`, `SdkError`, `DiagnosticsResult` | P0 | W1-18 | 2.5 | FR-LOG-02, §3.4 | [ ] |
-| W1-21 | 3 | `api` contracts: `PlayerDiagnosticsAdapter`, `PlayerSignal`/sink, `DiagnosticsConfig` + validation | P0 | W1-20 | 1.5 | FR-PL-01, FR-API-04 | [ ] |
-| W1-22 | 3 | Repository interfaces: `DeviceRepository`, `NetworkRepository`, `EventRepository` | P0 | W1-20 | 1 | AC-W1-10 | [ ] |
-| W1-23 | 3 | `device`: `DeviceInfoCollector`, `DeviceIdStore`, `DeviceRepository` implementation | P0 | W1-19, W1-22 | 2.5 | FR-DEV-01..04 | [ ] |
-| W1-24 | 3 | `network`: `ConnectivitySource`, `NetworkMonitor` (`callbackFlow`), `NetworkRepository` implementation | P0 | W1-19, W1-22 | 3 | FR-NET-01..03, FR-NET-05 | [ ] |
-| W1-25 | 3 | Unit tests `core` (≥ 5) | P0 | W1-19 | 1.5 | AC-W1-12, EC-13 | [ ] |
-| W1-26 | 3 | Unit tests `device` (≥ 6) | P0 | W1-23 | 1.5 | AC-W1-12, NFR-SEC-01 | [ ] |
-| W1-27 | 3 | Unit tests `network` (≥ 6) | P0 | W1-24 | 2 | AC-W1-12, EC-11 | [ ] |
-| W1-28 | 3 | Unit tests `api` models/config validation (≥ 3) | P1 | W1-21 | 1 | AC-W1-12 | [ ] |
+| W1-19 | 3 | `core`: `DispatcherProvider`, `Clock`, `IdGenerator`, `SdkLogger`, `ErrorSanitizer` (+ test fakes) | P0 | W1-18 | 2.5 | FR-LOG-01, NFR-SEC-03 | [x] |
+| W1-20 | 3 | `api.model`: `EventType`, `PlaybackEvent`, `DeviceInfo`, `NetworkInfo`, `ErrorDetails`, `PlaybackSession`, `SdkError`, `DiagnosticsResult` | P0 | W1-18 | 2.5 | FR-LOG-02, §3.4 | [x] |
+| W1-21 | 3 | `api` contracts: `PlayerDiagnosticsAdapter`, `PlayerSignal`/sink, `DiagnosticsConfig` + validation | P0 | W1-20 | 1.5 | FR-PL-01, FR-API-04 | [x] |
+| W1-22 | 3 | Repository interfaces: `DeviceRepository`, `NetworkRepository`, `EventRepository` | P0 | W1-20 | 1 | AC-W1-10 | [x] |
+| W1-23 | 3 | `device`: `DeviceInfoCollector`, `DeviceIdStore`, `DeviceRepository` implementation | P0 | W1-19, W1-22 | 2.5 | FR-DEV-01..04 | [x] |
+| W1-24 | 3 | `network`: `ConnectivitySource`, `NetworkMonitor` (`callbackFlow`), `NetworkRepository` implementation | P0 | W1-19, W1-22 | 3 | FR-NET-01..03, FR-NET-05 | [x] |
+| W1-25 | 3 | Unit tests `core` (≥ 5) | P0 | W1-19 | 1.5 | AC-W1-12, EC-13 | [x] |
+| W1-26 | 3 | Unit tests `device` (≥ 6) | P0 | W1-23 | 1.5 | AC-W1-12, NFR-SEC-01 | [x] |
+| W1-27 | 3 | Unit tests `network` (≥ 6) | P0 | W1-24 | 2 | AC-W1-12, EC-11 | [x] |
+| W1-28 | 3 | Unit tests `api` models/config validation (≥ 3) | P1 | W1-21 | 1 | AC-W1-12 | [x] |
 | W1-29 | 4 | Create `ott-diagnostics-rn`: TypeScript strict, 4-tab navigation shell, folder structure | P0 | W1-18 | 2.5 | AC-W1-13 | [ ] |
 | W1-30 | 4 | RN typed bridge stub (`OttDiagnostics.ts`, `types.ts`) + Jest/ESLint setup + first tests | P1 | W1-29 | 1.5 | AC-W1-13 | [ ] |
 | W1-31 | 4 | Week 1 walkthrough, evidence pack, self-assessment | P1 | W1-28, W1-30 | 1 | AC-W1-14 | [ ] |

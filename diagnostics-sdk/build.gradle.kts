@@ -92,6 +92,8 @@ dependencies {
     // Unit tests (JVM)
     testImplementation(libs.junit)
     testImplementation(libs.mockk)
+    testImplementation(libs.mockk.agent)
+    testImplementation(libs.mockk.agent.jvm)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.turbine)
     testImplementation(libs.androidx.room.testing)
