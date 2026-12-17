@@ -158,6 +158,12 @@ the locator is `EventSyncWorker` (WorkManager constraint); (4) tests build objec
 locator itself is tested for idempotent init/shutdown. Assignment text allows DI "wherever technically
 justified"; for a reusable SDK it is not.
 
+**Week 1 implementation (Phase 3):** `InternalServiceLocator` is live and wires `DispatcherProvider`, `Clock`,
+`SdkLogger`, `DeviceRepository`, `NetworkRepository`, `NetworkMonitor`, and `StubPlaybackDiagnosticsGateway`.
+`OttDiagnosticsSdk.initialize()` delegates to the locator; `startDiagnostics()` / `stopDiagnostics()` toggle the
+network collector. Optional test-only overrides (`createForTests`, repository/monitor overrides) support JVM unit
+tests without a DI framework. SDK-wide `CoroutineScope` and `EventSyncWorker` accessors remain Week 2 work.
+
 ### Trade-offs
 
 (+) No forced DI on hosts, smaller footprint, deterministic tests. (−) Manual wiring grows with the graph (est. 15
@@ -177,6 +183,11 @@ graph grows beyond ~30 bindings, reconsider an isolated, internal-only DI approa
 
 The assignment requires the SDK to be independent of the player wherever possible, with Media3/ExoPlayer as the
 reference. The company app uses Media3 today but other players (legacy ExoPlayer v2, vendor players) may follow.
+
+**Week 1 contract (implemented in `api/`):** hosts implement `PlayerDiagnosticsAdapter` with `bind(PlaybackEventListener)`,
+`unbind()`, and position accessors. Playback persistence goes through internal `PlaybackDiagnosticsGateway`; Week 1
+uses `StubPlaybackDiagnosticsGateway` so `OttDiagnosticsSdk.attachPlayer` / query APIs compile without Media3 or
+Room. `Media3PlayerAdapter` maps `Player.Listener` → listener callbacks in Week 2.
 
 ### Alternatives evaluated
 

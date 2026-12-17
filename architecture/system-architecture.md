@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | 1.0 (Phase 1–2 baseline) |
+| Version | 1.1 (Phase 3 — Week 1 foundation implemented) |
 | Source of truth | `AI_Driven_OTT_Diagnostics_SDK_Assignment.docx` |
 | Requirement IDs | `../specs/requirements.md` (FR-*), `../specs/non-functional-requirements.md` (NFR-*) |
 | Decisions | `technical-decisions.md` (ADR-001…ADR-005) |
@@ -27,6 +27,24 @@ and reports them in batches to Firebase Firestore via WorkManager. A separate **
 6. **Thin bridge.** The RN Native Module only translates; all logic lives in the SDK or the RN service layer.
 7. **Idempotency everywhere.** `eventId` is the identity from creation to Firestore document id.
 
+### Week 1 implementation snapshot (Phase 3)
+
+The following is **live in `:diagnostics-sdk`** today; everything else in this document remains the **target**
+architecture for Week 2–4.
+
+| Package | Shipped (Week 1) | Planned (Week 2+) |
+|---|---|---|
+| `api/` | `OttDiagnosticsSdk`, `DiagnosticsConfig`, `PlayerDiagnosticsAdapter`, `PlaybackEventListener`, public models (`PlaybackEventType`, `DiagnosticEvent`, `DeviceInfo`, `NetworkInfo`, …) | Rename/extend to full `OttDiagnostics` facade with `DiagnosticsResult`, `SyncState`, `shutdown()`, `flush()` (FR-API-*) |
+| `core/` | `DispatcherProvider`, `Clock`, `SdkLogger`, `InternalServiceLocator` (idempotent init, start/stop) | `IdGenerator`, `ErrorSanitizer`, SDK-owned `CoroutineScope`, worker accessors |
+| `device/` | `SharedPrefsDeviceIdProvider`, `AppPackageSource`, `DeviceInfoCollector`, `DeviceRepository` | Display metrics / memory fields if required by spec |
+| `network/` | `ConnectivityDataSource`, `NetworkMonitor` (`StateFlow`), `NetworkCapabilitiesMapper`, `NetworkRepository` | Expedited sync on connectivity regain (`SyncScheduler`) |
+| `playback/` | `PlaybackDiagnosticsGateway` + `StubPlaybackDiagnosticsGateway` (attach/detach, empty queries) | `Media3PlayerAdapter`, `PlaybackEventManager`, `SessionManager` |
+| `storage/`, `reporting/` | — | Room queue, `EventRepository`, WorkManager, Firestore |
+
+Public entry point today: **`OttDiagnosticsSdk`** (`initialize`, `startDiagnostics` / `stopDiagnostics`,
+`getDeviceInfo`, `getNetworkInfo`, stub playback queries, `observeNetworkState`). Week 2 wires persistence and
+replaces the playback stub without breaking the public model types.
+
 ## 2. Diagram 1 — Overall system architecture
 
 ```mermaid
@@ -43,7 +61,7 @@ flowchart LR
             WM["WorkManager: EventSyncWorker"]
         end
         Player -->|"Player.Listener callbacks"| Adapter
-        HostCode -->|"initialize, attachPlayer, start, stop"| Core
+        HostCode -->|"OttDiagnosticsSdk: initialize, startDiagnostics, stopDiagnostics, attachPlayer"| Core
         Adapter -->|"neutral PlayerSignals"| Core
         Core -->|"persist events"| Room
         WM -->|"read PENDING batches, mark state"| Room
@@ -74,24 +92,33 @@ flowchart TB
     subgraph SdkLayers["diagnostics-sdk internal layers"]
         direction TB
         subgraph ApiLayer["api: public surface"]
-            Entry["OttDiagnostics entry point"]
+            Entry["OttDiagnosticsSdk entry point - Week 1"]
             Config["DiagnosticsConfig"]
             AdapterIf["PlayerDiagnosticsAdapter"]
-            PubModels["Public models: PlaybackEvent, PlaybackSession, DeviceInfo, NetworkInfo"]
+            Listener["PlaybackEventListener"]
+            PubModels["Models: PlaybackEventType, DiagnosticEvent, PlaybackSession, DeviceInfo, NetworkInfo"]
         end
-        subgraph Managers["Feature managers"]
+        subgraph PlaybackWk1["playback - Week 1 stub"]
+            Gateway["PlaybackDiagnosticsGateway"]
+            StubGw["StubPlaybackDiagnosticsGateway"]
+        end
+        subgraph Managers["playback - Week 2+"]
             PEM["PlaybackEventManager"]
             SM["SessionManager"]
             Media3["Media3PlayerAdapter"]
+        end
+        subgraph Collectors["device and network - Week 1"]
             DevInfo["DeviceInfoCollector"]
+            DevId["SharedPrefsDeviceIdProvider"]
             NetMon["NetworkMonitor"]
+            ConnSrc["ConnectivityDataSource"]
         end
         subgraph Repos["Repositories"]
             DevRepo["DeviceRepository"]
             NetRepo["NetworkRepository"]
-            EvtRepo["EventRepository"]
+            EvtRepo["EventRepository - Week 2"]
         end
-        subgraph Data["Data sources and infrastructure"]
+        subgraph Data["storage and reporting - Week 2+"]
             RoomDb["DiagnosticsDatabase and DAOs"]
             Retention["RetentionManager"]
             Batch["BatchProcessor and RetryPolicy"]
@@ -103,18 +130,23 @@ flowchart TB
             Disp["DispatcherProvider and Clock"]
             Logger["SdkLogger"]
         end
-        Entry --> PEM
         Entry --> DevRepo
         Entry --> NetRepo
+        Entry --> Gateway
+        StubGw -.->|"implements"| Gateway
         Entry --> EvtRepo
+        Gateway -.->|"Week 2 replaces stub"| PEM
         Media3 -.->|"implements"| AdapterIf
+        Media3 --> Listener
         PEM --> AdapterIf
         PEM --> SM
         PEM --> DevRepo
         PEM --> NetRepo
         PEM --> EvtRepo
         DevRepo --> DevInfo
+        DevInfo --> DevId
         NetRepo --> NetMon
+        NetMon --> ConnSrc
         EvtRepo --> RoomDb
         Retention --> RoomDb
         Batch --> EvtRepo
@@ -145,62 +177,126 @@ flowchart TB
 
 ### 4.1 `api/` — public surface (FR-API-*)
 
-Exposes the only `public` types of the SDK:
+Exposes the only `public` types of the SDK. **Week 1** ships `OttDiagnosticsSdk`; **Week 2** evolves the facade
+toward the full `OttDiagnostics` contract in `specs/requirements.md` (typed `DiagnosticsResult`, `shutdown`,
+`flush`, `SyncState`) without changing the public **model** types below.
+
+#### Implemented (Week 1) — `OttDiagnosticsSdk`
 
 ```kotlin
-// Design sketch (signatures only; implemented in Phase 3+)
-public object OttDiagnostics {
-    public fun initialize(context: Context, config: DiagnosticsConfig = DiagnosticsConfig()): DiagnosticsResult<Unit>
-    public fun start(): DiagnosticsResult<Unit>
-    public fun stop()
-    public fun shutdown()
-    public fun attachPlayer(adapter: PlayerDiagnosticsAdapter, playback: PlaybackContext): DiagnosticsResult<Unit>
+public object OttDiagnosticsSdk {
+    public fun initialize(context: Context, config: DiagnosticsConfig = DiagnosticsConfig())
+    public fun startDiagnostics()
+    public fun stopDiagnostics()
+    public fun isInitialized(): Boolean
+    public fun isRunning(): Boolean
+    public fun attachPlayer(adapter: PlayerDiagnosticsAdapter)
     public fun detachPlayer()
-    public fun flush()
-    public suspend fun getDeviceInfo(): DiagnosticsResult<DeviceInfo>
-    public suspend fun getNetworkInfo(): DiagnosticsResult<NetworkInfo>
-    public suspend fun getEvents(query: EventQuery = EventQuery()): DiagnosticsResult<List<PlaybackEvent>>
-    public suspend fun getSessions(query: SessionQuery = SessionQuery()): DiagnosticsResult<List<PlaybackSession>>
-    public suspend fun getErrors(query: EventQuery = EventQuery()): DiagnosticsResult<List<PlaybackEvent>>
-    public val eventFlow: Flow<PlaybackEvent>
-    public val networkInfoFlow: Flow<NetworkInfo>
-    public val syncState: StateFlow<SyncState>
+    public suspend fun getDeviceInfo(): DeviceInfo
+    public suspend fun getNetworkInfo(): NetworkInfo
+    public suspend fun getPlaybackEvents(filter: EventFilter = EventFilter()): List<DiagnosticEvent>
+    public suspend fun getPlaybackSessions(deviceId: String? = null): List<PlaybackSession>
+    public suspend fun getPlaybackErrors(sessionId: String? = null): List<DiagnosticEvent>
+    public fun observeEvents(): Flow<DiagnosticEvent>
+    public fun observeNetworkState(): Flow<NetworkInfo>
 }
 ```
 
-The object is a thin facade over an internal `DiagnosticsManager` created by the locator. State (`UNINITIALIZED →
-INITIALIZED → STARTED → STOPPED → SHUT_DOWN`) is held in an `AtomicReference` with compare-and-set transitions,
-making all lifecycle calls thread-safe and idempotent (FR-API-02/03/06).
+- `initialize` uses `context.applicationContext`, is **idempotent** (double init ignored), and builds the graph via
+  `InternalServiceLocator`.
+- Calls before `initialize` throw `IllegalStateException` (Week 1); Week 2 may map misuse to typed
+  `DiagnosticsResult` per FR-API-06.
+- `attachPlayer` / playback queries delegate to **`PlaybackDiagnosticsGateway`**; the Week 1 stub returns empty
+  lists and only tracks adapter bind/unbind.
+
+#### Player contract (Week 1)
+
+```kotlin
+public interface PlayerDiagnosticsAdapter {
+    public fun bind(listener: PlaybackEventListener)
+    public fun unbind()
+    public fun getCurrentPositionMs(): Long
+    public fun getBufferedPositionMs(): Long
+}
+
+public interface PlaybackEventListener {
+    public fun onPlaybackEvent(
+        eventType: PlaybackEventType,
+        contentId: String,
+        positionMs: Long,
+        error: PlaybackErrorInfo? = null,
+        metadata: Map<String, String> = emptyMap(),
+    )
+}
+```
+
+`PlaybackEventType` enumerates all **10** mandatory events (`PLAYER_INITIALIZED` … `PLAYBACK_STOPPED`).
+
+#### Target (Week 2+) — full lifecycle facade
+
+```kotlin
+// Design sketch — not yet implemented; see specs/requirements.md FR-API-01
+public object OttDiagnostics {
+    public fun initialize(...): DiagnosticsResult<Unit>
+    public fun start(): DiagnosticsResult<Unit>
+    public fun stop()
+    public fun shutdown()
+    public fun flush()
+    // ... same query surface, plus syncState, getSdkLogs, etc.
+}
+```
+
+Week 2 adds an internal `DiagnosticsManager` behind the facade with `AtomicReference` lifecycle
+(`UNINITIALIZED → INITIALIZED → STARTED → …`) for thread-safe, idempotent transitions (FR-API-02/03/06).
 
 ### 4.2 `core/` — infrastructure (FR-LOG-*)
 
-| Class | Responsibility |
-|---|---|
-| `DispatcherProvider` | `io`, `default`, `main` dispatchers; `DefaultDispatcherProvider` + `TestDispatcherProvider` (tests) |
-| `Clock` | `nowMs()` epoch time and `elapsedRealtimeMs()` monotonic time; `SystemClockImpl` + `FakeClock` (tests) |
-| `SdkLogger` | Level-gated, redacted logging; optional host sink; WARN+ ring buffer of 200 `SdkLogEntry` |
-| `ErrorSanitizer` | Removes URLs/query strings/credentials/emails/long digit runs from messages |
-| `IdGenerator` | UUIDv4 for `eventId`/`sessionId` (injectable for determinism) |
-| `InternalServiceLocator` | The only composition root: builds the object graph once (lazy, thread-safe), exposes accessors for `EventSyncWorker`, owns the SDK `CoroutineScope(SupervisorJob() + default)` and `CoroutineExceptionHandler` |
+| Class | Status | Responsibility |
+|---|---|---|
+| `DispatcherProvider` | Week 1 | `io`, `default`, `main`; `DefaultDispatcherProvider` + `TestDispatcherProvider` (tests) |
+| `Clock` | Week 1 | `nowMs()`; `SystemClock` + `FakeClock` (tests) |
+| `SdkLogger` | Week 1 | Level-gated logging via `DiagnosticsConfig.enableLogging`; no PII |
+| `InternalServiceLocator` | Week 1 | Composition root: wires device/network/playback stub; idempotent `initialize`; `startDiagnostics` / `stopDiagnostics` toggles `NetworkMonitor` |
+| `ErrorSanitizer` | Week 2+ | Sanitize error/metadata before persist/log |
+| `IdGenerator` | Week 2+ | UUIDv4 for `eventId` / `sessionId` |
+| SDK `CoroutineScope` | Week 2+ | `SupervisorJob` + `default` dispatcher; cancelled on `shutdown()`; worker accessors |
 
 ### 4.3 `device/` (FR-DEV-*)
 
-`DeviceInfoCollector` (reads `Build`, `Resources.displayMetrics`, `ActivityManager.MemoryInfo`,
-`PackageManager`, `Locale`; persisted `deviceId` via an injected `DeviceIdStore` backed by `SharedPreferences`
-(`apply()`, off Main)) → immutable `DeviceInfo`. `DeviceRepository` caches the snapshot (`Mutex`-guarded lazy
-load on `dispatchers.io`) and exposes `suspend getDeviceInfo()`.
+| Class | Status | Responsibility |
+|---|---|---|
+| `SharedPrefsDeviceIdProvider` | Week 1 | Generates and persists anonymous UUID in private `SharedPreferences` (stable across restarts) |
+| `AppPackageSource` / `AndroidAppPackageSource` | Week 1 | Package name and `versionName` with safe fallbacks |
+| `DeviceInfoCollector` | Week 1 | `Build` + app metadata → immutable `DeviceInfo` |
+| `DeviceRepository` | Week 1 | Thread-safe in-memory cache; first load on `dispatchers.io` via `Mutex` |
 
 ### 4.4 `network/` (FR-NET-*)
 
-`NetworkMonitor` wraps `ConnectivityManager.registerDefaultNetworkCallback` in a `callbackFlow` (unregister in
-`awaitClose`) producing `NetworkInfo` from `NetworkCapabilities` (`TRANSPORT_*`, `NET_CAPABILITY_NOT_METERED`,
-`NET_CAPABILITY_VALIDATED`, link bandwidth). `NetworkRepository` shares it as `StateFlow<NetworkInfo>`
-(`stateIn(scope, WhileSubscribed → Eagerly while started)`), so reading "current network" for an event is a
-memory read. A `ConnectivitySource` interface isolates the framework for tests.
+| Class | Status | Responsibility |
+|---|---|---|
+| `ConnectivityDataSource` | Week 1 | Test seam over `ConnectivityManager` (`activeNetworkCapabilities`, register/unregister default callback) |
+| `NetworkCapabilitiesMapper` | Week 1 | Maps capabilities → `NetworkInfo` (`NetworkType`, metered, downstream bandwidth); dedupe-friendly snapshots |
+| `NetworkMonitor` | Week 1 | Registers callback on `start()`, unregisters on `stop()` (safe if already unregistered); exposes `StateFlow<NetworkInfo>`; suppresses consecutive identical values |
+| `NetworkRepository` | Week 1 | `suspend getNetworkInfo()` + `observeNetworkState(): StateFlow<NetworkInfo>` |
+
+Week 2 may wrap emissions in `callbackFlow` for back-pressure policies; enrichment for events still reads
+`NetworkRepository` / current `StateFlow` value.
 
 ### 4.5 `playback/` (FR-PL-*, FR-PB-*, FR-SES-*)
 
-- `PlayerDiagnosticsAdapter` (in `api/`): `attach(sink, context)`, `detach()`, `currentPositionMs()`.
+#### Week 1 — gateway stub
+
+| Class | Responsibility |
+|---|---|
+| `PlaybackDiagnosticsGateway` | Internal boundary for attach/detach and playback queries |
+| `StubPlaybackDiagnosticsGateway` | No-op persistence: empty lists / empty `observeEvents()`; `attachPlayer` swaps adapters and calls `unbind()` on the previous |
+
+`OttDiagnosticsSdk` depends only on this interface until Week 2 replaces the stub with a gateway backed by
+`PlaybackEventManager` + `EventRepository`.
+
+#### Week 2+ — player pipeline
+
+- `PlayerDiagnosticsAdapter` (in `api/`): `bind(PlaybackEventListener)`, `unbind()`, position accessors (Week 1 API).
 - `Media3PlayerAdapter`: registers a `Player.Listener`; maps callbacks to `PlayerSignal`
   (`StateChanged`, `IsPlayingChanged`, `PlayWhenReadyChanged`, `MediaItemChanged`, `Error`, `Released`) and calls
   `sink.offer(signal)` (non-suspending `trySend`).
@@ -258,10 +354,10 @@ class allowed to see every package (composition root). Rules B1…B12 in `AGENTS
 ```mermaid
 flowchart TD
     subgraph Module[":diagnostics-sdk (single Gradle module)"]
-        api["api (public: entry point, Config, PlayerDiagnosticsAdapter, public models)"]
-        playback["playback (PlaybackEventManager, SessionManager, Media3PlayerAdapter)"]
-        device["device (DeviceInfoCollector, DeviceRepository)"]
-        network["network (NetworkMonitor, NetworkRepository)"]
+        api["api (OttDiagnosticsSdk, Config, adapters, public models)"]
+        playback["playback (Gateway stub Week 1; Manager, SessionManager, Media3 Week 2+)"]
+        device["device (DeviceIdProvider, DeviceInfoCollector, DeviceRepository)"]
+        network["network (ConnectivityDataSource, NetworkMonitor, NetworkRepository)"]
         storage["storage (Database, DAOs, Entities, EventRepository, RetentionManager)"]
         reporting["reporting (FirestoreDataSource, BatchProcessor, EventSyncWorker, RetryPolicy)"]
         core["core (DispatcherProvider, Clock, SdkLogger, InternalServiceLocator)"]
@@ -500,7 +596,7 @@ dependency).
 |---|---|---|
 | `devices/{deviceId}` | `deviceId` | All `DeviceInfo`, `firstSeenAtMs`, `lastSeenAtMs`, `sdkVersion`, `ownerUid` |
 | `sessions/{sessionId}` | `sessionId` | `PlaybackSession` fields, `deviceId`, `updatedAtMs` |
-| `events/{eventId}` | `eventId` | `PlaybackEvent` fields (+ nested `deviceInfo`, `networkInfo`, `errorDetails`, `metadata`), top-level `deviceId`, `uploadedAtMs`, `serverReceivedAt`, optional `expireAt` (TTL) |
+| `events/{eventId}` | `eventId` | `DiagnosticEvent` / playback fields (+ nested `deviceInfo`, `networkInfo`, `errorDetails`, `metadata`), top-level `deviceId`, `uploadedAtMs`, `serverReceivedAt`, optional `expireAt` (TTL) |
 
 Write cost: one batch of N events costs N writes + 1 session merge + (rarely) 1 device write.
 
@@ -511,7 +607,7 @@ Write cost: one batch of N events costs N writes + 1 session merge + (rarely) 1 
 | Player callbacks | Player application looper (usually Main): map + `trySend` only |
 | `PlaybackEventManager` consumer | SDK scope on `dispatchers.default`; single coroutine (ordering) |
 | Room reads/writes | `dispatchers.io` via repository `withContext` (Room executors) |
-| Network callbacks | ConnectivityManager callback thread → `callbackFlow` → StateFlow |
+| Network callbacks | ConnectivityManager callback thread → `NetworkMonitor` → `StateFlow` (Week 1); optional `callbackFlow` wrapper in Week 2 |
 | Firestore commit | Firebase SDK threads; awaited with `Task.await()` on `dispatchers.io` |
 | `EventSyncWorker` | WorkManager background executor (`CoroutineWorker` default dispatcher; switches to io) |
 | Public `suspend` queries | Caller's context; internally main-safe |
@@ -529,7 +625,7 @@ Write cost: one batch of N events costs N writes + 1 session merge + (rarely) 1 
 | Firebase not initialized | `IllegalStateException` on getInstance | `Result.failure` for worker, `RemoteFailure` in state; capture continues locally | Data waits locally |
 | Auth token expired | `UNAUTHENTICATED` | Re-auth once, retry; else quarantine batch with backoff | Eventual recovery |
 | DB corruption | `SQLiteException` on open | Rename corrupt file, create fresh DB, log; (data loss counted) | SDK continues |
-| Misuse of public API | State check | Typed `DiagnosticsResult.Failure` | No exception |
+| Misuse of public API | State check | Week 1: `IllegalStateException` if not initialized; Week 2+: typed `DiagnosticsResult.Failure` | Documented behaviour |
 | Unexpected exception in coroutine | `CoroutineExceptionHandler` | Log, keep scope alive (`SupervisorJob`) | No host crash |
 
 ## 12. Security architecture (summary; NFR-SEC-*)
